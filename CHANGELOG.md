@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.1 — 2026-12-20
+- Guard (`hooks/guard.py`): closes 16 ways to run a guarded command without the owner's "yes", found by a bypass
+  test bench. The same rules now apply inside `sh/bash/zsh -c`, `pwsh -Command`, `cmd /c` and `eval`; command
+  substitutions (`$(echo git) push`, `cat $(printf .env)`) are unfolded and checked; a command whose program name is
+  computed at run time asks. It asks for inline interpreter code (`python -c`, `node -e`, `perl -e`, `ruby -e`,
+  `php -r`, `deno eval`…) that reaches the network, other programs or secret files; one-off git settings and git
+  config keys that can run commands (`alias.*`, `core.hooksPath`, `core.sshCommand`, `credential.helper`…);
+  wildcards that may match a secret file (`cat .e*`, `cat *.key`); `ssh`; `shred`, `truncate` and `: > file`;
+  `curl -K/--config`; deploy, release and publish scripts (`npm run deploy`, `make release`…).
+- Guard: asks before writing a file that runs commands later on its own: git hooks and `.git/config`, `.husky/`,
+  CI workflows, `.claude/settings*.json`, `.claude/hooks|commands|agents/`, `.vscode/tasks|settings|launch.json`,
+  `.pre-commit-config.yaml`, `.envrc`, `.npmrc`.
+- Tests: 67 new cases, including ordinary commands and paths that must stay silent.
+
 ## 0.3.0 — 2026-11-07
 - New `memory` skill and `skills/memory/scripts/yd_memory.py` (standard library, tested): multiple-choice answers
   recorded word for word from the transcript, conservation guard (nothing lost, shortened or rewritten without saying

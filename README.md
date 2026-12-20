@@ -77,9 +77,13 @@ references I use myself for the EU and France. Claude answers in your language; 
     discarding local changes, recursive deletions, destructive SQL, migration rollbacks, package publishing,
     data-sending network calls (calls to `localhost` are not interrupted), `curl | sh`, remote copies, cloud and
     infrastructure changes; they block the usual commands that would print a secret file (`cat`, `grep`,
-    `Get-Content`… on `.env` or key files) and commands that contain a token;
+    `Get-Content`… on `.env` or key files) and commands that contain a token; the same rules apply to commands
+    hidden behind `bash -c`, `pwsh -Command`, `eval`, a command substitution or a git alias, and they ask before
+    inline interpreter code (`python -c`, `node -e`…) that reaches the network, other programs or secret files,
+    before `ssh`, file shredding and deploy or publish scripts;
   - before a file write, they block high-confidence secrets (private keys, cloud and API tokens) and ask for likely
-    credentials, `.env` files and destructive SQL in migrations;
+    credentials, `.env` files, destructive SQL in migrations and files that run commands later on their own (git
+    hooks, CI workflows, editor and agent settings);
   - after a compaction or `/clear`, they re-inject `docs/state.md` (with project memory: also the open rows of the
     logs and the last answers, after appending any new answer to `docs/questions_answers.md`);
   - before a compaction, with project memory only, they append new answers to `docs/questions_answers.md` and run the
@@ -192,7 +196,9 @@ sauvegarde des transcriptions avant chaque compaction, un journal privé de tes 
 un Projet claude.ai. Les hooks tournent en local : ils demandent ton accord avant un
 push, une réécriture d'historique, une suppression récursive, du SQL destructif, une publication ou un envoi réseau (les
 appels à `localhost` ne sont pas interrompus), bloquent les commandes courantes qui afficheraient un fichier secret et
-l'écriture de secrets évidents, et réinjectent le fichier d'état après une compaction. `guard.py` ne cite les fichiers d'identifiants (`.env`, `.git-credentials`, clés privées…) que pour reconnaître et
+l'écriture de secrets évidents, y compris derrière `bash -c`, `eval`, une substitution de commande, un alias git ou
+du code passé à `python -c` / `node -e`, demandent ton accord avant d'écrire un hook git, un workflow CI ou des
+réglages d'éditeur ou d'agent, et réinjectent le fichier d'état après une compaction. `guard.py` ne cite les fichiers d'identifiants (`.env`, `.git-credentials`, clés privées…) que pour reconnaître et
 bloquer les commandes qui les afficheraient : il ne les ouvre, ne les lit et ne les envoie jamais. Ils demandent
 Python 3.8 ou plus ;
 sous Windows, Claude Code les exécute via Git Bash. `setup` n'écrit dans ton projet (`CLAUDE.md`, `docs/`, règles de

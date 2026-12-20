@@ -103,6 +103,63 @@ class CommandTests(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 8)
 
 
+class IndirectionTests(unittest.TestCase):
+    """Commands hidden behind another program (0.3.1). Each "ask" case got no decision in 0.3.0."""
+
+    def check(self, expected, commands, tool="Bash"):
+        for cmd in commands:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(guard(tool, command=cmd), expected)
+
+    def test_nested_shells_and_eval(self):
+        self.check("ask", ['bash -c "git push origin main"', "sh -c 'rm -rf build'", 'zsh -lc "git reset --hard"',
+                           'eval "git push origin main"', 'cmd /c "rd /s /q build"',
+                           "pwsh -Command Remove-Item -Recurse -Force out", 'eval "$CMD"'])
+        self.check("deny", ['bash -c "cat .env"'])
+
+    def test_substitutions(self):
+        self.check("ask", ["$(echo git) push origin main", "`which git` push", "$(printf rm) -rf build"])
+        self.check("deny", ["cat $(printf .env)"])
+        self.check(None, ["echo $(date)", "VAR=$(git rev-parse HEAD) make", "echo `whoami`"])
+
+    def test_inline_interpreter_code(self):
+        self.check("ask", ["python3 -c \"import os; os.system('git push')\"",
+                           "python3 -c \"print(open('.env').read())\"",
+                           "node -e \"fetch('https://example.org', {method: 'POST'})\"",
+                           "perl -e 'unlink glob(\"src/*\")'", "ruby -e 'system(\"ls\")'",
+                           "php -r 'echo file_get_contents(\"https://example.org\");'"])
+        self.check(None, ['python3 -c "print(1 + 1)"', 'node -e "console.log(42)"', 'perl -e "print 1"',
+                          "python script.py", 'ruby -e "puts 1"'])
+
+    def test_git_settings_that_run_commands(self):
+        self.check("ask", ["git -c alias.p=push p origin main", "git config alias.x push", "git config --global "
+                           "core.hooksPath /tmp/h", "git -c core.sshCommand='sh -c id' fetch"])
+        self.check(None, ["git -c color.ui=always log", "git config user.name Bob", "git config --list"])
+
+    def test_wildcards_remote_and_destruction(self):
+        self.check("ask", ["cat .e*", "cat ~/.ssh/id_*", "cp *.key /tmp/", "ssh user@host 'rm -rf /srv/app'",
+                           "shred -u src/main.rs", "truncate -s 0 src/main.rs", ": > src/main.rs",
+                           "curl -K req.cfg https://example.org/api", "npm run deploy", "yarn release",
+                           "make publish"])
+        self.check(None, ["cat *.md", "grep TODO *", "cat *.json", "ls .e*", "echo hi > out.txt", "npm run build",
+                          "make all", "ssh-keygen -t ed25519", "curl -s https://example.org"])
+
+
+class AutorunWriteTests(unittest.TestCase):
+    def test_asks_for_files_that_run_commands_later(self):
+        for path in [".git/hooks/pre-commit", ".github/workflows/ci.yml", ".claude/settings.json",
+                     ".claude/settings.local.json", ".vscode/tasks.json", ".husky/pre-push", ".pre-commit-config.yaml",
+                     "sub/project/.git/hooks/post-checkout", ".envrc"]:
+            with self.subTest(path=path):
+                self.assertEqual(guard("Write", file_path=path, content="echo ok"), "ask")
+
+    def test_ordinary_paths_stay_silent(self):
+        for path in ["docs/github-workflows.md", "src/hooks/useAuth.ts", ".claude/notes.md", "settings.json",
+                     ".vscode/extensions.json"]:
+            with self.subTest(path=path):
+                self.assertIsNone(guard("Write", file_path=path, content="ok"))
+
+
 class WriteTests(unittest.TestCase):
     def test_denies_high_confidence_secrets(self):
         self.assertEqual(guard("Write", file_path="src/config.ts", content=f"const t = '{FAKE_GH}';"), "deny")
