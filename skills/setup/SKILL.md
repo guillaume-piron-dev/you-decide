@@ -17,6 +17,19 @@ Answer in the owner's language. Templates are in the `templates/` folder of this
   found, ask.
 - Existing `CLAUDE.md`, `AGENTS.md` or `.claude/`: you will propose additions and show a diff, never overwrite.
 - Note the platform (Windows, macOS, Linux) for the permission templates.
+- Git: run `git rev-parse --show-toplevel`. The method commits each step, so without a repository, propose `git init`
+  in the plan. If the root is another folder, ask which one is the project before writing.
+- Method already set up (CLAUDE.md has a `**Method level**` line, or `docs/state.md` has the template's
+  `Level:` line): this is an update or an unfinished setup. A `docs/state.md` of another origin is a file of the
+  project: ask before touching it. Go to "Update or repair" below instead of the interview.
+
+## Update or repair (the method is already here)
+1. Compare the project with the table of step 3 for its level: missing files, `{{placeholder}}` left, rules missing
+   from the permission templates, state file still at its first line although work was done.
+2. Show only the differences, as a diff, then ask Approve / Change something / Cancel. Never replace a log, the state,
+   a decision or an existing `docs/memory/config.json`: add what is missing.
+3. Level change: add the files of the new level. Going down removes nothing without the owner's yes.
+4. Run the `memory` skill's `check` (standard and strict), fill `docs/state.md` with the owner, then report (step 5).
 
 ## 2. Interview (AskUserQuestion, recommended option first, at most 2 rounds of up to 4 questions)
 Round 1:
@@ -83,6 +96,8 @@ List every file to create or modify with its path, and the commands that will go
   `.env.example` from Claude: if the project needs one, suggest naming it `env.example`.
 
 ## 5. Report
+First prove the resume works: `docs/state.md` holds a real current step and three real next actions, and the first
+commit is made with the owner's yes. Tell the owner to open a new session: the state must be there without any command.
 Every created or modified file with its path, the level chosen, and the five commands to remember:
 `/you-decide:session` (start or resume), `/you-decide:decide` (before a costly choice), `/you-decide:memory` (after
 each multiple-choice answer), `/you-decide:close-step` (finish a step), `/you-decide:milestone` (close a milestone).

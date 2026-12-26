@@ -16,8 +16,12 @@ description: Closes a milestone with a full re-verification. Checks every planne
 5. **Security pass.** Dependency audit and secret scan with the project's own tools, offline by default.
 6. **Completeness review** (standard and strict): the `memory` skill's review, then its end-of-step commands, and
    the claude.ai Project copy if enabled.
-7. **Hand-off.** Update `docs/state.md` so that a fresh session can start from it alone, log the closure in
+7. **Life-cycle review.** Ask each question, and open one item per "no": does it hold in real conditions (network cut,
+   full disk, restart in the middle)? Can a new machine install it, and an installed one update? Can it be operated
+   (backup and restore, alerts)? Do its users know what to do (guides, error messages, accessibility)? If the project
+   stops, what do they find?
+8. **Hand-off.** Update `docs/state.md` so that a fresh session can start from it alone, log the closure in
    `docs/requests_log.md` (standard and strict levels), and recommend starting the next milestone in a new
    conversation.
 
-Light level: steps 1 to 5 and 7 apply to the next actions in `docs/state.md` instead of a plan file, without logs.
+Light level: steps 1 to 5, 7 and 8 apply to the next actions in `docs/state.md` instead of a plan file, without logs.

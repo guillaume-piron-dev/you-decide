@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -420,6 +421,39 @@ class ReviewFindingTests(unittest.TestCase):
 
 
 class StateHookWithMemoryTests(unittest.TestCase):
+    def start(self, p, transcript):
+        event = json.dumps({"source": "startup", "transcript_path": str(transcript), "cwd": str(p.root)})
+        out = subprocess.run([sys.executable, str(ROOT / "hooks" / "state_context.py")],
+                             input=event.encode("utf-8"), capture_output=True, env=p.env(), timeout=60)
+        return json.loads(out.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
+
+    def test_a_long_state_is_cut_not_dropped(self):
+        p = Project()
+        try:
+            p.write("docs/state.md", "# State\n1. ship the guide\n" + ("y" * 180 + "\n") * 70)
+            p.write("docs/requests_log.md", REQUESTS)
+            context = self.start(p, "")
+            self.assertIn("ship the guide", context)
+            self.assertIn("Cut here", context)
+            self.assertIn("Keep every answer word for word", context)
+            self.assertLess(len(context), 10_000)
+        finally:
+            p.cleanup()
+
+    def test_a_new_session_records_the_answers_of_the_one_before(self):
+        p = Project()
+        try:
+            p.write("docs/state.md", "# State\n1. ship\n")
+            folder = p.home / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(p.root))
+            folder.mkdir(parents=True)
+            rows = ask_call("toolu_9", "2026-12-26T00:00:00Z", {"Which database?": "SQLite"},
+                            "questions have been answered")
+            (folder / "old.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+            self.assertIn("Which database?", self.start(p, folder / "new.jsonl"))
+            self.assertIn("toolu_9", p.read("docs/questions_answers.md"))
+        finally:
+            p.cleanup()
+
     def test_resume_hook_outputs_only_json_with_memory_context(self):
         p = Project()
         try:

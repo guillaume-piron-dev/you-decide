@@ -26,6 +26,16 @@ On Claude Code 2.1.275 or later, one command does both: `/plugin install you-dec
 Then, in your project, run `/you-decide:setup`. It detects your stack, asks a few multiple-choice questions and shows
 you a plan. It writes nothing before you approve.
 
+### Update
+
+```
+claude plugin marketplace update you-decide
+claude plugin update you-decide@you-decide
+```
+
+Restart Claude Code, then run `/you-decide:setup` again in your project: it finds the method, shows only what is missing
+or new, and never replaces your logs, your state or your decisions.
+
 ## The daily loop
 
 | When | Command | What happens |
@@ -72,7 +82,8 @@ references I use myself for the EU and France. Claude answers in your language; 
 - **Sends nothing.** No network call, no telemetry, no package download. Web searches happen only when a skill asks
   Claude to research, through Claude's own tools and your permission settings.
 - **Hooks** (`hooks/`: standard-library Python behind three small shell launchers, covered by tests in `tests/`) run
-  locally on each shell command and file write, before a compaction, and after a compaction or `/clear`:
+  locally on each shell command and file write, before a compaction, and at every session start (new, resumed or
+  forked session, `/clear`, compaction):
   - before a shell command (Bash or PowerShell), they ask for your "yes" before `git push`, history rewrites,
     discarding local changes, recursive deletions, destructive SQL, migration rollbacks, package publishing,
     data-sending network calls (calls to `localhost` are not interrupted), `curl | sh`, remote copies, cloud and
@@ -84,8 +95,8 @@ references I use myself for the EU and France. Claude answers in your language; 
   - before a file write, they block high-confidence secrets (private keys, cloud and API tokens) and ask for likely
     credentials, `.env` files, destructive SQL in migrations and files that run commands later on their own (git
     hooks, CI workflows, editor and agent settings);
-  - after a compaction or `/clear`, they re-inject `docs/state.md` (with project memory: also the open rows of the
-    logs and the last answers, after appending any new answer to `docs/questions_answers.md`);
+  - at every session start, in a project that uses the method, they inject `docs/state.md` (with project
+    memory: also the open rows of the logs and the last answers, after appending any new answer to `docs/questions_answers.md`);
   - before a compaction, with project memory only, they append new answers to `docs/questions_answers.md` and run the
     transcript backup and the journal if you enabled them.
   `guard.py` names credential files (`.env`, `.git-credentials`, private keys…) and credential variables only to
@@ -163,6 +174,10 @@ Depuis Claude Code 2.1.275, une seule commande suffit : `/plugin install you-dec
 Puis, dans ton projet : `/you-decide:setup`. La skill détecte ta stack, te pose quelques questions à choix et te
 montre un plan. Elle n'écrit rien avant ton accord.
 
+Pour mettre à jour : `claude plugin marketplace update you-decide`, puis `claude plugin update you-decide@you-decide`.
+Redémarre Claude Code et relance `/you-decide:setup` dans ton projet : il n'ajoute que ce qui manque et ne remplace ni
+tes journaux, ni ton état, ni tes décisions.
+
 ### La boucle de travail
 
 | Moment | Commande | Ce qui se passe |
@@ -198,7 +213,8 @@ push, une réécriture d'historique, une suppression récursive, du SQL destruct
 appels à `localhost` ne sont pas interrompus), bloquent les commandes courantes qui afficheraient un fichier secret et
 l'écriture de secrets évidents, y compris derrière `bash -c`, `eval`, une substitution de commande, un alias git ou
 du code passé à `python -c` / `node -e`, demandent ton accord avant d'écrire un hook git, un workflow CI ou des
-réglages d'éditeur ou d'agent, et réinjectent le fichier d'état après une compaction. `guard.py` ne cite les fichiers d'identifiants (`.env`, `.git-credentials`, clés privées…) que pour reconnaître et
+réglages d'éditeur ou d'agent, et injectent le fichier d'état à chaque ouverture de session
+(nouvelle, reprise, `/clear`, compaction). `guard.py` ne cite les fichiers d'identifiants (`.env`, `.git-credentials`, clés privées…) que pour reconnaître et
 bloquer les commandes qui les afficheraient : il ne les ouvre, ne les lit et ne les envoie jamais. Ils demandent
 Python 3.8 ou plus ;
 sous Windows, Claude Code les exécute via Git Bash. `setup` n'écrit dans ton projet (`CLAUDE.md`, `docs/`, règles de

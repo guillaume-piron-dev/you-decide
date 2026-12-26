@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.2 — 2026-12-26
+- Fixed: a new, resumed or forked session started without the project state. The `SessionStart` hook ran only after a
+  compaction or `/clear`. It now runs at every session start, and stays silent in projects that do not use the method.
+- Fixed: a long state could be lost at the resume. Over 10,000 characters, Claude Code keeps only a 2,000-character
+  preview; with project memory, a state over the budget was dropped without a word. It is now cut and says so.
+- Fixed: answers given just before leaving a session are recorded when the next one opens.
+- Fixed: on a loaded Windows start, the hooks could pass their 10-second limit and be cut without a word: no state, and
+  no question from the guard. The limit is now 60 seconds, and Windows needs one Python probe instead of two.
+- Lessons of a project run on its own for a week: rules for long runs in `session`, one real use before closing a step
+  in `close-step`, a life-cycle review in `milestone`.
+- `setup`: checks for a git repository; run again, it updates or repairs the method instead of starting over.
+- `session`: compares the state with git, and says what to write before leaving. README: how to update.
+
 ## 0.3.1 — 2026-12-20
 - Guard (`hooks/guard.py`): closes 16 ways to run a guarded command without the owner's "yes", found by a bypass
   test bench. The same rules now apply inside `sh/bash/zsh -c`, `pwsh -Command`, `cmd /c` and `eval`; command

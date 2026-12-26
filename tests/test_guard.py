@@ -231,6 +231,48 @@ class StateContextTests(unittest.TestCase):
             self.assertIn("next: write tests", context)
             self.assertIn("compact", context)
 
+    def project(self, tmp, state, guide="Start with `/you-decide:session`"):
+        (Path(tmp) / "docs").mkdir()
+        (Path(tmp) / "docs" / "state.md").write_text(state, encoding="utf-8")
+        if guide:
+            (Path(tmp) / "CLAUDE.md").write_text(guide, encoding="utf-8")
+
+    def test_every_way_to_open_a_session_runs_the_hook(self):
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+        matchers = "|".join(h["matcher"] for h in hooks).split("|")
+        for source in ("startup", "resume", "clear", "compact", "fork"):
+            self.assertIn(source, matchers)
+
+    def test_hooks_leave_time_for_a_loaded_start(self):
+        # Measured on Windows 11: 1.2 s alone, over 16 s while Claude Code starts its servers. A hook cut by its
+        # timeout says nothing: no state at the resume, no question from the guard.
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+        for event in hooks.values():
+            for entry in event:
+                for hook in entry["hooks"]:
+                    self.assertGreaterEqual(hook["timeout"], 60)
+
+    def test_new_session_gets_the_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.project(tmp, "# State\n1. ship\n")
+            result = run("state_context.py", {"source": "startup", "cwd": tmp}, env={"CLAUDE_PROJECT_DIR": tmp})
+            self.assertIn("1. ship", result["hookSpecificOutput"]["additionalContext"])
+
+    def test_new_session_is_silent_in_a_project_without_the_method(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.project(tmp, "# Another state\n", guide=None)
+            self.assertIsNone(run("state_context.py", {"source": "startup", "cwd": tmp},
+                                  env={"CLAUDE_PROJECT_DIR": tmp}))
+
+    def test_a_long_state_stays_under_the_hook_limit_and_says_it_is_cut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.project(tmp, "# State\n1. ship\n" + ("x" * 180 + "\n") * 120)
+            result = run("state_context.py", {"source": "startup", "cwd": tmp}, env={"CLAUDE_PROJECT_DIR": tmp})
+            context = result["hookSpecificOutput"]["additionalContext"]
+            self.assertLess(len(context), 10_000)
+            self.assertIn("1. ship", context)
+            self.assertIn("Cut here", context)
+
     def test_silent_without_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(run("state_context.py", {"source": "clear", "cwd": tmp},
