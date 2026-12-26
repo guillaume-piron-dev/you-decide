@@ -12,6 +12,7 @@ guarantee. Standard library only. Any internal error means "no decision"; it nev
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 import shlex
@@ -114,6 +115,61 @@ PUBLISHERS = {"npm": "publish", "pnpm": "publish", "yarn": "publish", "bun": "pu
               "hatch": "publish"}
 SECRET_VAR = re.compile(r"(?i)\$(\{)?(env:)?\w*(key|token|secret|passw|pwd|credential)\w*")
 
+# ---------------------------------------------------------------- commands hidden behind another program (0.3.1)
+SHELL_C = {"sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "pwsh", "powershell"}
+INTERPRETERS = {"python", "python3", "py", "node", "nodejs", "deno", "bun", "perl", "ruby", "php", "lua", "osascript"}
+INLINE_FLAGS = {"-c", "-e", "-E", "--eval", "-r", "-p", "--print", "-command", "/c", "/k"}
+EVALUATORS = {"eval", "iex", "invoke-expression"}
+RISKY_CODE = re.compile(
+    r"(?i)(https?://|\bfetch\s*\(|\burllib|\brequests\.|\bhttpx\b|\bhttp\.client|\bsocket\b|\bnet\.connect|"
+    r"XMLHttpRequest|\bsubprocess\b|\bos\.system|\bos\.popen|\bos\.exec|\bchild_process|\bexecSync|\bspawn\s*\(|"
+    r"\bPopen\b|\bsystem\s*\(|\bqx\s*[({/]|\bunlink|\brmtree|\bos\.remove|\bremove\s*\(|\brmSync|\brmdirSync|"
+    r"\bshutil\.(move|rmtree)|\btruncate\b|\.env\b|\bid_(rsa|dsa|ecdsa|ed25519)\b|\.git-credentials|\.netrc|"
+    r"\bgit\s+push\b|\bInvoke-(WebRequest|RestMethod|Expression)\b|\bRemove-Item\b)")
+GIT_RUNS_COMMANDS = re.compile(r"(?i)^(alias\.|core\.(hookspath|sshcommand|pager|editor|fsmonitor|askpass|gitproxy)"
+                               r"|credential\.helper|diff\.external|sequence\.editor|filter\.|uploadpack\.|"
+                               r"protocol\.ext\.allow)")
+DESTROYERS = {"shred", "wipe", "srm", "truncate"}
+SCRIPT_RUNNERS = {"npm", "pnpm", "yarn", "bun", "make", "just", "task", "rake"}
+RISKY_SCRIPT = re.compile(r"(?i)(deploy|publish|release|push|upload|ship|prod)")
+SECRET_SAMPLES = [".env", ".env.local", ".env.production", "id_rsa", "id_ed25519", "id_ecdsa", ".git-credentials",
+                  ".netrc", "server.key", "keystore.jks", "store.p12", "vault.kdbx"]
+SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+COMPUTED_NAME = re.compile(r"(^|[;&|(\n]\s*)(\$\(|`)")
+
+
+def inline_code(cmd: str, args: list[str]) -> str | None:
+    """The code given on the command line to a shell or an interpreter (bash -c, python -c, node -e…)."""
+    for i, arg in enumerate(args):
+        low = arg.lower()
+        flag = low in INLINE_FLAGS or (cmd in SHELL_C and re.fullmatch(r"-[a-z]*c", low) is not None)
+        if cmd == "deno" and low == "eval":
+            flag = True
+        if flag and i + 1 < len(args):
+            if cmd in ("cmd", "pwsh", "powershell"):
+                return " ".join(args[i + 1:])
+            return args[i + 1]
+        if not arg.startswith("-") and not (cmd == "py" and arg == "-3"):
+            return None
+    return None
+
+
+def wildcard_secret(token: str) -> bool:
+    """A wildcard that the shell may expand to a secret file name (cat .e*, cat *.key…)."""
+    name = token.strip("'\"").replace("\\", "/").rsplit("/", 1)[-1]
+    if not any(c in name for c in "*?[") or len(re.sub(r"[*?\[\]]", "", name)) < 2:
+        return False
+    return any(fnmatch.fnmatchcase(sample, name) for sample in SECRET_SAMPLES)
+
+
+def desubstitute(command: str) -> str:
+    """Replaces $(…) and `…` with the last word they print, so that $(echo git) push reads as git push."""
+    def last_word(match: re.Match) -> str:
+        inner = (match.group(1) if match.group(1) is not None else match.group(2)).strip()
+        words = re.findall(r"[^\s'\"]+", inner)
+        return words[-1] if words else ""
+    return SUBSTITUTION.sub(last_word, command)
+
 
 def tokenize(command: str) -> list[str]:
     text = command.replace("\\", "/")
@@ -184,6 +240,8 @@ def hosts_all_loopback(args: list[str]) -> bool:
 def curl_sends(args: list[str]) -> bool:
     takes_value = set("HouXAebcDKmrwxyYzECPQtU")
     for i, arg in enumerate(args):
+        if arg in ("-K", "--config") or arg.startswith("--config=") or re.fullmatch(r"-[a-zA-Z]*K\S*", arg):
+            return True  # options read from a file, which may send data
         if arg in ("--json", "--upload-file", "--form", "--form-string") or arg.startswith("--data"):
             return True
         if arg == "--request" and i + 1 < len(args) and args[i + 1].upper() in MUTATING:
@@ -203,6 +261,10 @@ def curl_sends(args: list[str]) -> bool:
 
 
 def git_rules(args: list[str]) -> str | None:
+    for j, arg in enumerate(args):
+        value = args[j + 1] if arg in ("-c", "--config-env") and j + 1 < len(args) else None
+        if value is not None and GIT_RUNS_COMMANDS.match(value):
+            return "a one-off git setting (" + value.split("=", 1)[0] + ") can run any command"
     i = 0
     while i < len(args) and args[i].startswith("-"):
         i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env") else 1
@@ -210,6 +272,8 @@ def git_rules(args: list[str]) -> str | None:
         return None
     sub, rest = args[i].lower(), args[i + 1:]
     flags = set(rest)
+    if sub == "config" and any(GIT_RUNS_COMMANDS.match(a) for a in rest if not a.startswith("-")):
+        return "changes a git setting that can run commands (alias, hook path, helper)"
     if sub == "push":
         return "git push sends code over the network"
     if sub == "reset" and flags & {"--hard", "--merge", "--keep"}:
@@ -237,12 +301,37 @@ def git_rules(args: list[str]) -> str | None:
     return None
 
 
-def segment_rules(words: list[str], before: str, previous: list[str]) -> tuple[str, str] | None:
+def segment_rules(words: list[str], before: str, previous: list[str], depth: int = 0) -> tuple[str, str] | None:
     """Rules for one command. Returns (kind, reason) or None."""
     cmd, args = name_of(words[0]), words[1:]
     low = [a.lower() for a in args]
+    if cmd in SHELL_C or cmd in INTERPRETERS:
+        code = inline_code(cmd, args)
+        if code is not None:
+            if cmd in SHELL_C:
+                inner = command_verdict(code, depth + 1)
+                if inner:
+                    return inner[0], inner[1] + " (inside " + cmd + ")"
+            elif RISKY_CODE.search(code):
+                return "ask", "runs inline code that reaches the network, other programs or sensitive files"
+    if cmd in EVALUATORS and args:
+        inner = command_verdict(" ".join(args), depth + 1)
+        if inner:
+            return inner[0], inner[1] + " (through " + cmd + ")"
+        if any("$" in a or "`" in a for a in args):
+            return "ask", cmd + " runs a command built at run time"
+    if cmd in ("ssh", "mosh") and any(not a.startswith("-") for a in args):
+        return "ask", "runs commands on a remote host"
+    if cmd in DESTROYERS:
+        return "ask", "destroys or empties file contents"
+    if cmd in (":", "true", ">") and any(t == ">" for t in words) or (cmd == ">" and args):
+        return "ask", "empties a file"
+    if cmd in SCRIPT_RUNNERS and any(RISKY_SCRIPT.search(a) for a in args if not a.startswith("-")):
+        return "ask", "runs a deploy, release or publish script"
     if before in ("|", "|&") and previous and name_of(previous[0]) in DOWNLOADERS and cmd in SHELLS:
         return "ask", "pipes a download into a shell"
+    if (cmd in READERS or cmd in MOVERS) and any(wildcard_secret(a) for a in args):
+        return "ask", "a wildcard may match a secret file"
     if cmd in READERS:
         kinds = {file_kind(a) for a in args}
         if "deny" in kinds:
@@ -333,29 +422,51 @@ def segment_rules(words: list[str], before: str, previous: list[str]) -> tuple[s
     return None
 
 
-def check_command(command: str) -> dict | None:
+def command_verdict(command: str, depth: int = 0) -> tuple[str, str] | None:
+    """(kind, reason) for a whole command line, or None. depth counts nested shells (bash -c, eval)."""
+    if depth > 3:
+        return "ask", "the command nests too many shells to check"
     if len(command) > MAX_COMMAND:
-        return decision("ask", "the command is too long to check. The owner decides.")
+        return "ask", "the command is too long to check"
     what = secret_in(command)
     if what:
-        return decision("deny", f"the command contains {what}; secrets must stay out of commands and the project.")
+        return "deny", f"the command contains {what}; secrets must stay out of commands and the project"
     asks: list[str] = []
     previous: list[str] = []
     for before, tokens in segments(tokenize(command)):
         words = strip_wrappers(tokens)
         if not words:
             continue
-        result = segment_rules(words, before, previous)
+        result = segment_rules(words, before, previous, depth)
         if result and result[0] == "deny":
-            return decision("deny", result[1])
+            return result
         if result:
             asks.append(result[1])
         previous = words
-    return decision("ask", asks[0] + ". The owner decides.") if asks else None
+    if asks:
+        return "ask", asks[0]
+    if SUBSTITUTION.search(command):
+        unfolded = command_verdict(desubstitute(command), depth + 1)
+        if unfolded:
+            return unfolded[0], unfolded[1] + " (behind a command substitution)"
+    if COMPUTED_NAME.search(command.strip()):
+        return "ask", "the program name is computed at run time"
+    return None
+
+
+def check_command(command: str) -> dict | None:
+    verdict = command_verdict(command)
+    if not verdict:
+        return None
+    kind, reason = verdict
+    return decision(kind, reason + (". The owner decides." if kind == "ask" else "."))
 
 
 # ---------------------------------------------------------------- file writes
 MIGRATION_PATH = re.compile(r"(?i)(^|/)(migrations?|migrate|db/schema)(/|$)")
+AUTORUN_PATH = re.compile(r"(?i)(^|/)(\.git/(hooks/|config$)|\.husky/|\.github/workflows/|\.gitlab-ci\.ya?ml$"
+                          r"|\.claude/(settings(\.local)?\.json$|hooks/|commands/|agents/)|\.vscode/(tasks|settings|launch)\.json$"
+                          r"|\.pre-commit-config\.ya?ml$|\.envrc$|\.npmrc$)")
 
 
 def written_texts(tool_input: dict) -> list[str]:
@@ -375,6 +486,9 @@ def check_write(tool_input: dict) -> dict | None:
         return decision("deny", f"the content contains {what}. Use an environment variable or a secret manager.")
     if path and file_kind(path):
         return decision("ask", f"writes {path}, a file meant for secrets; secrets should not live in the project folder.")
+    if path and AUTORUN_PATH.search(path):
+        return decision("ask", f"writes {path}, which runs commands later on its own (git hook, CI workflow, "
+                               "editor or agent settings). The owner decides.")
     if not LOW_RISK_PATH.search(path):
         if JWT.search(text):
             return decision("ask", "the content contains what looks like a JWT. The owner decides.")

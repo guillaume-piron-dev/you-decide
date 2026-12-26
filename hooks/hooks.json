@@ -1,5 +1,5 @@
 {
-  "description": "You Decide guardrails: ask before network sends and irreversible commands, block secrets written to files; project memory: back up the transcript before a compaction (when enabled) and give the resume context after a compaction or /clear.",
+  "description": "You Decide guardrails: ask before network sends and irreversible commands, block secrets written to files; project memory: back up the transcript before a compaction (when enabled) and give the resume context when a session starts or resumes, after a compaction and after /clear.",
   "hooks": {
     "PreToolUse": [
       {
@@ -8,19 +8,19 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh\"",
-            "timeout": 10
+            "timeout": 60
           }
         ]
       }
     ],
     "SessionStart": [
       {
-        "matcher": "compact|clear",
+        "matcher": "startup|resume|clear|compact|fork",
         "hooks": [
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/state_context.sh\"",
-            "timeout": 10
+            "timeout": 60
           }
         ]
       }

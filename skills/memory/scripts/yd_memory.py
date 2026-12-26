@@ -64,6 +64,7 @@ DEFAULT_CONFIG: dict = {
     "strict_moves": False,
 }
 RESUME_BUDGET = 9000
+STATE_BUDGET = 5000
 SECRETS_FALLBACK = [r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"\bAKIA[0-9A-Z]{16}\b", r"\bgh[pousr]_[A-Za-z0-9]{36,}\b",
                     r"\bsk-[A-Za-z0-9_\-]{30,}", r"\bxox[abprs]-[A-Za-z0-9-]{10,}"]
 IPV4 = re.compile(r"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.])")
@@ -724,9 +725,12 @@ def resume_text(root: Path, cfg: dict | None, transcript: Path | None = None) ->
         except (OSError, ValueError):
             pass
     parts = ["You Decide resume. Read the files named here before acting; search the rest with grep and "
-             f"{cfg['map_dir']}/; never guess a detail lost in the compaction."]
+             f"{cfg['map_dir']}/; never guess a detail lost with the previous context."]
     state_lines = lines_of(read(root / cfg["state"]["path"]))
-    parts.append(f"## {cfg['state']['path']} (first lines)\n" + "\n".join(state_lines[:80]))
+    state = "\n".join(state_lines[:80])
+    if len(state) > STATE_BUDGET:  # cut and say so: dropping the state would leave the session without its next actions
+        state = state[:STATE_BUDGET].rsplit("\n", 1)[0] + f"\n[Cut here: read {cfg['state']['path']} in full before acting.]"
+    parts.append(f"## {cfg['state']['path']} (first lines)\n" + state)
     for table in cfg["tables"]:
         rows = []
         lines = lines_of(read(root / table["path"]))

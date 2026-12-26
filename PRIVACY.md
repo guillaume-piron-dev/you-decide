@@ -1,6 +1,6 @@
 # Privacy policy — You Decide
 
-Last updated: 7 November 2026 · [Version française plus bas](#politique-de-confidentialité)
+Last updated: 26 December 2026 · [Version française plus bas](#politique-de-confidentialité)
 
 You Decide is a Claude Code plugin made of text instructions (skills), one subagent definition, a local memory script
 and three local hooks. Its author, Guillaume Piron, receives no data from it.
@@ -11,7 +11,9 @@ Nothing. No telemetry, no analytics, no account, no network call to the author o
 ## What it reads
 - The guard hook reads the tool call that Claude Code passes to it (the shell command about to run, or the content
   about to be written to a file) to decide whether to ask for your "yes" first. It keeps nothing.
-- After a compaction or `/clear`, a hook reads `docs/state.md` and, with project memory, the open rows of the logs
+- At every session start (new, resumed or forked session, `/clear`, compaction), in a project that uses the method, a
+  hook reads `CLAUDE.md` to recognise the method, the last three transcripts of this project to record your answers to
+  multiple-choice questions (project memory only), `docs/state.md` and, with project memory, the open rows of the logs
   and the last answers, and gives them back to Claude.
 - The `memory` skill reads this project's Claude Code transcripts on your machine to record your answers to
   multiple-choice questions and, if you enable the journal, your messages.
@@ -45,16 +47,17 @@ Open an issue: https://github.com/guillaume-piron-dev/you-decide/issues
 
 ## Politique de confidentialité
 
-Dernière mise à jour : 7 novembre 2026
+Dernière mise à jour : 26 décembre 2026
 
 You Decide est un plugin Claude Code composé d'instructions en texte (skills), d'une définition de sous-agent et de
 deux scripts de hooks locaux. Son auteur, Guillaume Piron, ne reçoit aucune donnée de ce plugin.
 
 - **Ce qu'il collecte** : rien. Aucune télémétrie, aucune mesure d'audience, aucun compte, aucun appel réseau.
 - **Ce qu'il lit** : le hook garde-fou lit l'appel d'outil que Claude Code lui transmet (la commande ou le contenu sur
-  le point d'être écrit) pour décider s'il faut te demander ton accord, sans rien conserver ; après une compaction ou
-  un `/clear`, un hook relit `docs/state.md` et, avec la mémoire du projet, les lignes ouvertes des journaux et les
-  dernières réponses ; la skill `memory` lit les transcriptions locales de Claude Code de ce projet pour noter tes
+  le point d'être écrit) pour décider s'il faut te demander ton accord, sans rien conserver ; à chaque ouverture
+  de session (nouvelle, reprise, `/clear`, compaction), dans un projet qui utilise la méthode, un hook lit `CLAUDE.md`
+  pour la reconnaître, `docs/state.md` et, avec la mémoire du projet, les lignes ouvertes des journaux, les dernières
+  réponses et les trois dernières transcriptions du projet ; la skill `memory` lit les transcriptions locales de Claude Code de ce projet pour noter tes
   réponses aux questions à choix et, si tu l'actives, tes messages. Ils n'ouvrent jamais de fichier
   d'identifiants : ils en reconnaissent seulement les noms dans les commandes, pour bloquer leur affichage.
 - **Ce qu'il écrit** : dans ton projet, après ton accord sur le plan de `setup` : `CLAUDE.md`, des fichiers sous

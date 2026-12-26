@@ -11,6 +11,9 @@ add a lint suppression to make it pass. Read only the last lines of the output.
 If the build output folder grows large, say so in the report and propose cleaning it; never delete it without the
 owner's yes.
 
+Green tests are not a proof of use: run the feature once the way its user will (real program, clean machine or
+profile when it installs something) and write what was seen. What was not tried is said as such in the report.
+
 ## 2. Findings of the step (standard and strict levels)
 Grep the open findings that target this step in `docs/findings_log.md`. All are fixed and closed before the commit,
 or moved to the sub-step that writes the code they depend on, with the reason written. **No step closes on an open
